@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BrewMap — Аналитика кофейного рынка Владивостока</title>
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;500;600;700;800&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+
+  <!-- Фоновая сетка -->
+  <div class="bg-grid"></div>
+
+  <!-- Шапка -->
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">
+        <span class="logo-icon">⬡</span>
+        <span class="logo-text">BrewMap</span>
+        <span class="logo-sub">Vladivostok</span>
+      </div>
+    </div>
+
+    <div class="header-center">
+      <div class="mode-switcher" id="modeSwitcher">
+        <button class="mode-btn active" data-mode="business" onclick="setMode('business')">
+          <span class="mode-icon">📊</span>
+          <span>Аналитика</span>
+        </button>
+        <button class="mode-btn" data-mode="rating" onclick="setMode('rating')">
+          <span class="mode-icon">✦</span>
+          <span>Оценка</span>
+        </button>
+        <div class="mode-indicator"></div>
+      </div>
+    </div>
+
+    <div class="header-right">
+      <div class="stats-bar" id="statsBar">
+        <div class="stat-item">
+          <span class="stat-value" id="statHexagons">—</span>
+          <span class="stat-label">гексагонов</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <span class="stat-value" id="statAvgScore">—</span>
+          <span class="stat-label">средний балл</span>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat-item">
+          <span class="stat-value" id="statHighPotential">—</span>
+          <span class="stat-label">высокий потенциал</span>
+        </div>
+        <div class="stat-divider"></div>
+        <span class="retrain-badge" id="retrainBadge">— до обновления модели</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Основная раскладка -->
+  <main class="main-layout">
+
+    <!-- Боковая панель -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-section">
+        <h3 class="sidebar-title">Легенда</h3>
+        <div class="legend">
+          <div class="legend-gradient"></div>
+          <div class="legend-labels">
+            <span>0 — низкий</span>
+            <span>50</span>
+            <span>100 — высокий</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <h3 class="sidebar-title">Фильтр</h3>
+        <div class="filter-group">
+          <label class="filter-label">Мин. балл</label>
+          <div class="range-wrapper">
+            <input type="range" id="filterMin" min="0" max="100" value="0" class="range-slider" />
+            <span class="range-value" id="filterMinVal">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-section" id="selectionPanel" style="display:none">
+        <h3 class="sidebar-title">Выбранная зона</h3>
+        <div class="selection-card" id="selectionCard"></div>
+      </div>
+
+      <div class="sidebar-section sidebar-hint">
+        <p>Нажмите на гексагон, чтобы увидеть детальный анализ зоны</p>
+      </div>
+    </aside>
+
+    <!-- Карта -->
+    <div class="map-wrapper">
+      <div id="map"></div>
+
+      <!-- Оверлей загрузки -->
+      <div class="map-loading" id="mapLoading">
+        <div class="loading-spinner"></div>
+        <p class="loading-text">Загружаем гексагоны<span class="loading-dots"></span></p>
+      </div>
+
+      <!-- Бейдж с параметрами -->
+      <div class="map-badge">
+        <span>H3 Resolution 8 · Владивосток</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- Детальная панель (slide-in справа / bottom sheet на мобильных) -->
+  <div class="popup-panel" id="popupPanel">
+    <button class="popup-close" onclick="closePopup()" aria-label="Закрыть">✕</button>
+
+    <div class="popup-score-ring">
+      <svg viewBox="0 0 120 120" class="score-ring-svg">
+        <circle cx="60" cy="60" r="52" class="ring-track" />
+        <circle cx="60" cy="60" r="52" class="ring-fill" id="ringFill" />
+      </svg>
+      <div class="popup-score-center">
+        <span class="popup-score-value" id="popupScoreVal">—</span>
+        <span class="popup-score-label">/ 100</span>
+      </div>
+    </div>
+
+    <h2 class="popup-title" id="popupTitle">Оценка места</h2>
+    <p class="popup-subtitle" id="popupSubtitle">Анализ зоны</p>
+
+    <!-- Блок факторов (скрыт для водных зон) -->
+    <div class="popup-factors" id="popupFactors"></div>
+
+    <!-- Блок голосования (виден только в режиме «Оценка», скрыт для воды) -->
+    <div class="popup-actions" id="popupActions" style="display:none">
+      <p class="popup-actions-label">Оцените это место</p>
+      <div class="popup-buttons">
+        <button class="vote-btn vote-yes" id="voteYes" onclick="sendFeedback(1)">
+          <span class="vote-icon">☕</span>
+          <span class="vote-text">Зашёл бы</span>
+        </button>
+        <button class="vote-btn vote-no" id="voteNo" onclick="sendFeedback(0)">
+          <span class="vote-icon">✗</span>
+          <span class="vote-text">Не зашёл бы</span>
+        </button>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast-уведомление -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Подложка для панели на мобильных -->
+  <div class="popup-backdrop" id="popupBackdrop" onclick="closePopup()"></div>
+
+  <script src="/static/js/map.js"></script>
+</body>
+</html>
